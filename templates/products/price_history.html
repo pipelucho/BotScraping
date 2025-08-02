@@ -1,0 +1,242 @@
+{% extends 'base.html' %}
+
+{% block title %}Historial de Precios - {{ product.title|truncatechars:50 }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    {% if error %}
+        <div class="alert alert-danger">{{ error }}</div>
+    {% else %}
+        <!-- Información del Producto -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h4 class="mb-0">
+                            <i class="fas fa-chart-line me-2"></i>
+                            Historial de Precios
+                        </h4>
+                        <a href="{% url 'dashboard:dashboard' %}" class="btn btn-secondary btn-sm">
+                            <i class="fas fa-arrow-left"></i> Volver
+                        </a>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-8">
+                                <h5>{{ product.title }}</h5>
+                                <p class="text-muted mb-2">
+                                    <strong>Fuente:</strong> {{ product.source }}
+                                    <span class="ms-3"><strong>Rating:</strong> 
+                                        {% if product.rating %}
+                                            {{ product.rating }}/5 
+                                            <i class="fas fa-star text-warning"></i>
+                                        {% else %}
+                                            No disponible
+                                        {% endif %}
+                                    </span>
+                                </p>
+                                <a href="{{ product.url }}" target="_blank" class="btn btn-primary btn-sm">
+                                    <i class="fas fa-external-link-alt"></i> Ver Producto
+                                </a>
+                            </div>
+                            <div class="col-md-4 text-end">
+                                {% if product.image_url %}
+                                    <img src="{{ product.image_url }}" alt="{{ product.title }}" 
+                                         class="img-thumbnail" style="max-width: 150px; max-height: 150px;">
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gráfico de Precios -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <i class="fas fa-chart-area me-2"></i>
+                            Evolución de Precios
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="priceChart" width="400" height="200"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabla de Historial -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <i class="fas fa-table me-2"></i>
+                            Historial Detallado ({{ price_history|length }} registros)
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        {% if price_history %}
+                            <div class="table-responsive">
+                                <table class="table table-hover">
+                                    <thead class="table-dark">
+                                        <tr>
+                                            <th>Fecha</th>
+                                            <th>Precio Actual</th>
+                                            <th>Precio Original</th>
+                                            <th>Descuento</th>
+                                            <th>Ahorro</th>
+                                            <th>Estado</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for record in price_history %}
+                                            <tr>
+                                                <td>
+                                                    <small>{{ record.recorded_at|date:"d/m/Y H:i" }}</small>
+                                                </td>
+                                                <td>
+                                                    <strong class="text-success">
+                                                        ${{ record.current_price|floatformat:2 }}
+                                                    </strong>
+                                                </td>
+                                                <td>
+                                                    {% if record.original_price and record.original_price != record.current_price %}
+                                                        <span class="text-muted text-decoration-line-through">
+                                                            ${{ record.original_price|floatformat:2 }}
+                                                        </span>
+                                                    {% else %}
+                                                        <span class="text-muted">-</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    {% if record.discount_percentage > 0 %}
+                                                        <span class="badge bg-danger">
+                                                            -{{ record.discount_percentage }}%
+                                                        </span>
+                                                    {% else %}
+                                                        <span class="text-muted">-</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    {% if record.savings > 0 %}
+                                                        <span class="text-success">
+                                                            ${{ record.savings|floatformat:2 }}
+                                                        </span>
+                                                    {% else %}
+                                                        <span class="text-muted">-</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    {% if record.is_available %}
+                                                        <span class="badge bg-success">Disponible</span>
+                                                    {% else %}
+                                                        <span class="badge bg-secondary">No disponible</span>
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}
+                            <div class="text-center py-4">
+                                <i class="fas fa-chart-line fa-3x text-muted mb-3"></i>
+                                <p class="text-muted">No hay historial de precios disponible para este producto.</p>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+// Configurar gráfico de precios
+document.addEventListener('DOMContentLoaded', function() {
+    const ctx = document.getElementById('priceChart').getContext('2d');
+    
+    // Datos del historial (del template)
+    const historyData = [
+        {% for record in price_history reversed %}
+        {
+            date: '{{ record.recorded_at|date:"d/m/Y H:i" }}',
+            currentPrice: {{ record.current_price|default:0 }},
+            originalPrice: {{ record.original_price|default:0 }},
+            timestamp: '{{ record.recorded_at|date:"c" }}'
+        }{% if not forloop.last %},{% endif %}
+        {% endfor %}
+    ];
+    
+    if (historyData.length > 0) {
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: historyData.map(item => item.date),
+                datasets: [
+                    {
+                        label: 'Precio Actual',
+                        data: historyData.map(item => item.currentPrice),
+                        borderColor: 'rgb(40, 167, 69)',
+                        backgroundColor: 'rgba(40, 167, 69, 0.1)',
+                        tension: 0.1,
+                        fill: true
+                    },
+                    {
+                        label: 'Precio Original',
+                        data: historyData.map(item => item.originalPrice),
+                        borderColor: 'rgb(220, 53, 69)',
+                        backgroundColor: 'rgba(220, 53, 69, 0.1)',
+                        tension: 0.1,
+                        borderDash: [5, 5]
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                interaction: {
+                    intersect: false,
+                },
+                scales: {
+                    x: {
+                        display: true,
+                        title: {
+                            display: true,
+                            text: 'Fecha'
+                        }
+                    },
+                    y: {
+                        display: true,
+                        title: {
+                            display: true,
+                            text: 'Precio (USD)'
+                        },
+                        beginAtZero: false
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                    },
+                    title: {
+                        display: true,
+                        text: 'Evolución de Precios en el Tiempo'
+                    }
+                }
+            }
+        });
+    } else {
+        // Mostrar mensaje si no hay datos
+        document.getElementById('priceChart').style.display = 'none';
+        document.querySelector('#priceChart').parentElement.innerHTML = 
+            '<div class="text-center py-4"><p class="text-muted">No hay suficientes datos para mostrar el gráfico.</p></div>';
+    }
+});
+</script>
+{% endblock %}

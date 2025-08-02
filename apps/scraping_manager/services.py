@@ -4,6 +4,7 @@ import inspect
 from typing import Dict, List, Any
 from django.utils import timezone
 from .models import ScrapingTask, BotConfiguration
+from apps.products.models import Product, PriceHistory
 import logging
 
 logger = logging.getLogger('bots')
@@ -197,3 +198,89 @@ class ScrapingService:
 
 # Instancia global del servicio
 scraping_service = ScrapingService()
+
+
+def save_products_with_history(products_data, task):
+    """
+    Guarda productos con seguimiento de historial de precios
+    
+    Args:
+        products_data: Lista de diccionarios con datos de productos
+        task: Instancia de ScrapingTask
+    
+    Returns:
+        dict: Estadísticas de productos guardados
+    """
+    stats = {
+        'new_products': 0,
+        'updated_products': 0,
+        'price_history_records': 0,
+        'errors': 0
+    }
+    
+    for product_data in products_data:
+        try:
+            # Generar hash único del título
+            title = product_data.get('title', '')
+            if not title:
+                stats['errors'] += 1
+                continue
+                
+            title_hash = Product.generate_title_hash(title)
+            
+            # Buscar producto existente por hash
+            existing_product = Product.objects.filter(
+                title_hash=title_hash
+            ).first()
+            
+            if existing_product:
+                # Producto existe - actualizar y crear historial
+                existing_product.current_price = product_data.get('current_price')
+                existing_product.original_price = product_data.get('original_price')
+                existing_product.discount_percentage = product_data.get('discount', 0)
+                existing_product.rating = product_data.get('rating')
+                existing_product.url = product_data.get('url', existing_product.url)
+                existing_product.image_url = product_data.get('image_url', existing_product.image_url)
+                existing_product.is_available = True
+                existing_product.scraping_task = task
+                existing_product.save()
+                
+                stats['updated_products'] += 1
+                product = existing_product
+                
+            else:
+                # Producto nuevo - crear
+                product = Product.objects.create(
+                    title=title,
+                    title_hash=title_hash,
+                    current_price=product_data.get('current_price'),
+                    original_price=product_data.get('original_price'),
+                    discount_percentage=product_data.get('discount', 0),
+                    rating=product_data.get('rating'),
+                    url=product_data.get('url', ''),
+                    image_url=product_data.get('image_url', ''),
+                    source=product_data.get('source', 'Unknown'),
+                    scraping_task=task
+                )
+                
+                stats['new_products'] += 1
+            
+            # Crear registro de historial de precio
+            if product_data.get('current_price'):
+                PriceHistory.objects.create(
+                    product=product,
+                    current_price=product_data.get('current_price'),
+                    original_price=product_data.get('original_price'),
+                    discount_percentage=product_data.get('discount', 0),
+                    is_available=True,
+                    scraping_task=task
+                )
+                
+                stats['price_history_records'] += 1
+                
+        except Exception as e:
+            logger.error(f"Error guardando producto: {e}")
+            stats['errors'] += 1
+            continue
+    
+    return stats

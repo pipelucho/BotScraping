@@ -1,13 +1,21 @@
 from django.db import models
+import hashlib
 
 
 class Product(models.Model):
     """Modelo para almacenar productos encontrados por scraping"""
     
     title = models.CharField(max_length=500)
+    title_hash = models.CharField(
+        max_length=64, unique=True, db_index=True
+    )  # Hash único del título
     description = models.TextField(blank=True)
-    current_price = models.DecimalField(max_digits=10, decimal_places=2, null=True)
-    original_price = models.DecimalField(max_digits=10, decimal_places=2, null=True)
+    current_price = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True
+    )
+    original_price = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True
+    )
     discount_percentage = models.IntegerField(default=0)
     rating = models.FloatField(null=True, blank=True)
     url = models.URLField(max_length=1000)
@@ -20,7 +28,7 @@ class Product(models.Model):
     scraped_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     scraping_task = models.ForeignKey(
-        'scraping_manager.ScrapingTask', 
+        'scraping_manager.ScrapingTask',
         on_delete=models.CASCADE,
         null=True,
         blank=True
@@ -34,7 +42,24 @@ class Product(models.Model):
             models.Index(fields=['source', 'is_available']),
             models.Index(fields=['discount_percentage']),
             models.Index(fields=['scraped_at']),
+            models.Index(fields=['title_hash']),
         ]
+    
+    def save(self, *args, **kwargs):
+        """Generar hash del título antes de guardar"""
+        if not self.title_hash:
+            self.title_hash = self.generate_title_hash(self.title)
+        super().save(*args, **kwargs)
+    
+    @staticmethod
+    def generate_title_hash(title):
+        """Genera un hash único basado en el título limpio"""
+        # Limpiar el título para normalización
+        clean_title = title.strip().lower()
+        # Remover caracteres especiales y espacios extra
+        clean_title = ' '.join(clean_title.split())
+        # Generar hash SHA-256
+        return hashlib.sha256(clean_title.encode('utf-8')).hexdigest()
     
     def __str__(self):
         return f"{self.title[:50]} - {self.source}"
@@ -42,6 +67,54 @@ class Product(models.Model):
     @property
     def savings(self):
         """Calcula el ahorro en precio"""
+        if self.original_price and self.current_price:
+            return self.original_price - self.current_price
+        return 0
+
+
+class PriceHistory(models.Model):
+    """Historial de precios para seguimiento temporal"""
+    
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name='price_history'
+    )
+    current_price = models.DecimalField(max_digits=10, decimal_places=2)
+    original_price = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True
+    )
+    discount_percentage = models.IntegerField(default=0)
+    is_available = models.BooleanField(default=True)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    
+    # Información adicional del momento de captura
+    scraping_task = models.ForeignKey(
+        'scraping_manager.ScrapingTask',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True
+    )
+    
+    class Meta:
+        ordering = ['-recorded_at']
+        verbose_name = 'Historial de Precio'
+        verbose_name_plural = 'Historial de Precios'
+        indexes = [
+            models.Index(fields=['product', 'recorded_at']),
+            models.Index(fields=['recorded_at']),
+        ]
+    
+    def __str__(self):
+        date_str = self.recorded_at.strftime('%Y-%m-%d %H:%M')
+        return (
+            f"{self.product.title[:30]} - "
+            f"${self.current_price} ({date_str})"
+        )
+    
+    @property
+    def savings(self):
+        """Calcula el ahorro en este momento"""
         if self.original_price and self.current_price:
             return self.original_price - self.current_price
         return 0

@@ -29,11 +29,15 @@ BOT_PARAMETERS = {
         "default": 20,
         "description": "Descuento mínimo en porcentaje"
     },
-    "detailed_shipping": {
-        "type": "boolean",
+    "deal_type": {
+        "type": "select",
         "required": False,
-        "default": False,
-        "description": "Extraer información detallada de envío e importación (más lento)"
+        "default": "deal_of_day",
+        "options": [
+            {"value": "deal_of_day", "label": "Ofertas del Día"},
+            {"value": "all_discounts", "label": "Todas las Ofertas"}
+        ],
+        "description": "Selecciona el tipo de ofertas a buscar"
     }
 }
 
@@ -55,10 +59,7 @@ def run_scraper(parameters: dict, progress_callback=None):
     search_query = parameters.get('search_query', '')
     max_pages = int(parameters.get('max_pages', 3))
     min_discount = int(parameters.get('min_discount', 20))
-    detailed_shipping = parameters.get('detailed_shipping', False)
-    
-    if isinstance(detailed_shipping, str):
-        detailed_shipping = detailed_shipping.lower() in ['true', '1', 'yes', 'on']
+    deal_type = parameters.get('deal_type', 'deal_of_day')
     
     if not search_query:
         raise ValueError("search_query es requerido")
@@ -74,7 +75,8 @@ def run_scraper(parameters: dict, progress_callback=None):
         'User-Agent': ua.random,
         'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
         'Accept-Encoding': 'gzip, deflate, br',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept': ('text/html,application/xhtml+xml,application/xml;'
+                   'q=0.9,*/*;q=0.8'),
         'Connection': 'keep-alive',
         'Upgrade-Insecure-Requests': '1',
     }
@@ -83,7 +85,6 @@ def run_scraper(parameters: dict, progress_callback=None):
     session.headers.update(headers)
     
     products = []
-    total_progress = 0
     
     for page in range(1, max_pages + 1):
         if progress_callback:
@@ -104,7 +105,7 @@ def run_scraper(parameters: dict, progress_callback=None):
             if page == 1:
                 # Hacer request a la página base para obtener los filtros
                 logger.info(
-                    "Aplicando filtros de envío gratis y oferta del día..."
+                    f"Aplicando filtros de envío gratis y {deal_type}..."
                 )
                 initial_response = session.get(base_url)
                 initial_response.raise_for_status()
@@ -116,9 +117,17 @@ def run_scraper(parameters: dict, progress_callback=None):
                 
                 # Parámetro para envío gratis
                 free_shipping_param = "p_n_is_free_shipping%3A10236242011"
-                # Parámetro para oferta del día
-                deal_of_day_param = "p_n_deal_type%3A23566064011"
                 
+                # Seleccionar tipo de descuento según el parámetro
+                if deal_type == 'all_discounts':
+                    # Parámetro para "Todos los descuentos"
+                    discount_param = "p_n_deal_type%3A23566065011"
+                    logger.info("Aplicando filtro: Todos los descuentos")
+                else:
+                    # Parámetro para oferta del día (por defecto)
+                    discount_param = "p_n_deal_type%3A23566064011"
+                    logger.info("Aplicando filtro: Oferta del día")
+
                 # Buscar el link de filtro de envío gratis (método original)
                 free_shipping_link = initial_soup.find(
                     'a',
@@ -171,7 +180,7 @@ def run_scraper(parameters: dict, progress_callback=None):
                             deal_href = deal_of_day_link.get('href')
                             if deal_href.startswith('/-/es/'):
                                 # Combinar ambos filtros si están disponibles
-                                if deal_of_day_param in deal_href:
+                                if discount_param in deal_href:
                                     dynamic_href = deal_href
                                     use_dynamic_url = True
                         
@@ -186,9 +195,9 @@ def run_scraper(parameters: dict, progress_callback=None):
                     url = f"https://www.amazon.com{dynamic_href}"
                     
                     # Verificar y añadir parámetros faltantes
-                    if deal_of_day_param not in url:
+                    if discount_param not in url:
                         separator = "&" if "?" in url else "?"
-                        url += f"{separator}rh={deal_of_day_param}"
+                        url += f"{separator}rh={discount_param}"
                     
                     # Añadir número de página
                     if f"page={page}" not in url:
@@ -198,15 +207,14 @@ def run_scraper(parameters: dict, progress_callback=None):
                 else:
                     # Fallback: usar parámetros directos
                     combined_params = (
-                        f"{free_shipping_param}%2C{deal_of_day_param}"
+                        f"{free_shipping_param}%2C{discount_param}"
                     )
                     url = f"{base_url}&rh={combined_params}&page={page}"
                     logger.info("Filtros aplicados usando parámetros directos")
             else:
                 # Para páginas siguientes, usar parámetros combinados
                 free_param = "p_n_is_free_shipping%3A10236242011"
-                deal_param = "p_n_deal_type%3A23566064011"
-                combined_params = f"{free_param}%2C{deal_param}"
+                combined_params = f"{free_param}%2C{discount_param}"
                 url = f"{base_url}&rh={combined_params}&page={page}"
             
             logger.info(f"Scraping página {page}: {url}")
@@ -243,32 +251,6 @@ def run_scraper(parameters: dict, progress_callback=None):
                         container, min_discount
                     )
                     if product_data:
-                        # Si está habilitado el shipping detallado
-                        if detailed_shipping and product_data.get('url'):
-                            shipping_info = extract_detailed_shipping_info(
-                                session, product_data['url']
-                            )
-                            product_data.update(shipping_info)
-                            
-                            # Calcular precio final con shipping
-                            if shipping_info['total_cost'] != 'Unknown':
-                                try:
-                                    total_text = shipping_info[
-                                        'total_cost'
-                                    ].replace(
-                                        'US$', ''
-                                    ).replace('$', '').replace(',', '')
-                                    key = 'final_price_with_shipping'
-                                    product_data[key] = float(total_text)
-                                except ValueError:
-                                    key = 'final_price_with_shipping'
-                                    product_data[key] = (
-                                        product_data['final_price']
-                                    )
-                            else:
-                                key = 'final_price_with_shipping'
-                                product_data[key] = product_data['final_price']
-                        
                         products.append(product_data)
                         title_preview = product_data['title'][:50]
                         logger.info(f"Producto encontrado: {title_preview}...")
@@ -319,13 +301,30 @@ def extract_product_data(container, min_discount=0):
     """Extrae datos de un contenedor de producto"""
     
     try:
-        # Título
+        # Título completo (importante para identificación única)
         title_elem = container.find('h2', class_='a-size-mini')
         if not title_elem:
             title_elem = container.find('span', class_='a-size-medium')
         if not title_elem:
             title_elem = container.find('h2')
-        title = title_elem.get_text().strip() if title_elem else "Sin título"
+        
+        # Extraer título completo desde el span interno o aria-label
+        if title_elem:
+            # Primero intentar obtener desde aria-label del h2
+            title = title_elem.get('aria-label', '').strip()
+            
+            # Si no tiene aria-label, obtener desde el span interno
+            if not title:
+                span_elem = title_elem.find('span')
+                title = span_elem.get_text().strip() if span_elem else ""
+            
+            # Fallback: texto directo del elemento
+            if not title:
+                title = title_elem.get_text().strip()
+        else:
+            title = "Sin título"
+        
+        print(f"Título extraído: {title}")
         
         # Buscar precios usando los nuevos selectores
         current_price = None

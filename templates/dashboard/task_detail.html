@@ -246,6 +246,11 @@
                                 </div>
                                 
                                 <div class="mt-3">
+                                    {% if product.id %}
+                                    <a href="{% url 'products:price_history' pk=product.id %}" class="btn btn-success btn-sm mb-2 w-100">
+                                        <i class="fas fa-chart-line"></i> Ver Historial de Precios
+                                    </a>
+                                    {% endif %}
                                     <a href="{{ product.url }}" target="_blank" class="btn btn-primary btn-sm w-100">
                                         <i class="fas fa-shopping-cart"></i> Ver Producto
                                     </a>

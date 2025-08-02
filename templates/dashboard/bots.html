@@ -132,10 +132,44 @@ function showExecuteModal(botName, displayName) {
                     <label for="${paramName}" class="form-label">
                         ${paramName} ${paramInfo.required ? '<span class="text-danger">*</span>' : ''}
                     </label>
-                    <input type="text" class="form-control" id="${paramName}" 
+            `;
+            
+            // Manejar diferentes tipos de campos
+            if (paramInfo.type === 'select') {
+                html += `<select class="form-select" id="${paramName}" ${paramInfo.required ? 'required' : ''}>`;
+                
+                if (paramInfo.options && Array.isArray(paramInfo.options)) {
+                    for (const option of paramInfo.options) {
+                        const value = option.value || option;
+                        const label = option.label || option;
+                        const selected = value === paramInfo.default ? 'selected' : '';
+                        html += `<option value="${value}" ${selected}>${label}</option>`;
+                    }
+                }
+                
+                html += `</select>`;
+            } else if (paramInfo.type === 'boolean') {
+                const checked = paramInfo.default ? 'checked' : '';
+                html += `
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="${paramName}" ${checked}>
+                        <label class="form-check-label" for="${paramName}">
+                            Activar
+                        </label>
+                    </div>
+                `;
+            } else {
+                // Campo de texto por defecto
+                const inputType = paramInfo.type === 'integer' ? 'number' : 'text';
+                html += `
+                    <input type="${inputType}" class="form-control" id="${paramName}" 
                            placeholder="${paramInfo.description}"
                            value="${paramInfo.default || ''}"
                            ${paramInfo.required ? 'required' : ''}>
+                `;
+            }
+            
+            html += `
                     <div class="form-text">${paramInfo.description}</div>
                 </div>
             `;
@@ -151,11 +185,27 @@ function executeBot() {
     
     // Recopilar parámetros
     const parameters = {};
-    const inputs = form.querySelectorAll('input');
+    
+    // Obtener valores de inputs de texto y número
+    const inputs = form.querySelectorAll('input[type="text"], input[type="number"]');
     inputs.forEach(input => {
         if (input.value) {
             parameters[input.id] = input.value;
         }
+    });
+    
+    // Obtener valores de selects
+    const selects = form.querySelectorAll('select');
+    selects.forEach(select => {
+        if (select.value) {
+            parameters[select.id] = select.value;
+        }
+    });
+    
+    // Obtener valores de checkboxes
+    const checkboxes = form.querySelectorAll('input[type="checkbox"]');
+    checkboxes.forEach(checkbox => {
+        parameters[checkbox.id] = checkbox.checked;
     });
     
     // Cerrar modal de ejecución
