@@ -1,0 +1,248 @@
+{% extends 'base.html' %}
+
+{% block title %}Gestión de Bots - Scraping Dashboard{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <h1><i class="fas fa-robot"></i> Gestión de Bots</h1>
+        <p class="text-muted">Ejecuta y gestiona tus bots de scraping</p>
+    </div>
+</div>
+
+<div class="row">
+    {% for bot in available_bots %}
+    <div class="col-md-6 col-lg-4 mb-4">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">{{ bot.display_name }}</h5>
+                <span class="badge {% if bot.is_active %}bg-success{% else %}bg-secondary{% endif %}">
+                    {% if bot.is_active %}Activo{% else %}Inactivo{% endif %}
+                </span>
+            </div>
+            <div class="card-body">
+                <p class="text-muted">{{ bot.description|default:"Sin descripción" }}</p>
+                
+                {% if bot.parameters %}
+                <h6>Parámetros:</h6>
+                <ul class="list-unstyled">
+                    {% for param_name, param_info in bot.parameters.items %}
+                    <li>
+                        <strong>{{ param_name }}</strong>: {{ param_info.description }}
+                        {% if param_info.required %}<span class="text-danger">*</span>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+            <div class="card-footer">
+                {% if bot.is_active %}
+                <button class="btn btn-primary btn-sm" onclick="showExecuteModal('{{ bot.name }}', '{{ bot.display_name }}')">
+                    <i class="fas fa-play"></i> Ejecutar Bot
+                </button>
+                {% else %}
+                <button class="btn btn-secondary btn-sm" disabled>
+                    <i class="fas fa-pause"></i> Inactivo
+                </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-md-12">
+        <div class="alert alert-info">
+            <i class="fas fa-info-circle"></i> No hay bots disponibles. 
+            Agrega archivos .py en la carpeta <code>bots/</code> para que aparezcan aquí.
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Modal para ejecutar bot -->
+<div class="modal fade" id="executeModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Ejecutar Bot: <span id="modalBotName"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="executeForm">
+                    <div id="parametersContainer">
+                        <!-- Los parámetros se cargarán dinámicamente -->
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="executeBot()">
+                    <i class="fas fa-rocket"></i> Ejecutar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para mostrar progreso -->
+<div class="modal fade" id="progressModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Ejecutando Bot</h5>
+            </div>
+            <div class="modal-body">
+                <div class="progress mb-3">
+                    <div id="progressBar" class="progress-bar" role="progressbar" style="width: 0%">0%</div>
+                </div>
+                <p id="progressMessage">Iniciando...</p>
+                <div id="progressResult" class="mt-3" style="display: none;">
+                    <h6>Resultado:</h6>
+                    <pre id="resultText"></pre>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentBotName = '';
+let currentTaskId = null;
+let progressInterval = null;
+
+function showExecuteModal(botName, displayName) {
+    currentBotName = botName;
+    document.getElementById('modalBotName').textContent = displayName;
+    
+    // Limpiar formulario anterior
+    document.getElementById('parametersContainer').innerHTML = '';
+    
+    // Buscar bot y crear campos para parámetros
+    const botsData = {{ available_bots_json|safe }};
+    const bot = botsData[botName];
+    if (bot && bot.parameters) {
+        let html = '';
+        for (const [paramName, paramInfo] of Object.entries(bot.parameters)) {
+            html += `
+                <div class="mb-3">
+                    <label for="${paramName}" class="form-label">
+                        ${paramName} ${paramInfo.required ? '<span class="text-danger">*</span>' : ''}
+                    </label>
+                    <input type="text" class="form-control" id="${paramName}" 
+                           placeholder="${paramInfo.description}"
+                           value="${paramInfo.default || ''}"
+                           ${paramInfo.required ? 'required' : ''}>
+                    <div class="form-text">${paramInfo.description}</div>
+                </div>
+            `;
+        }
+        document.getElementById('parametersContainer').innerHTML = html;
+    }
+    
+    new bootstrap.Modal(document.getElementById('executeModal')).show();
+}
+
+function executeBot() {
+    const form = document.getElementById('executeForm');
+    
+    // Recopilar parámetros
+    const parameters = {};
+    const inputs = form.querySelectorAll('input');
+    inputs.forEach(input => {
+        if (input.value) {
+            parameters[input.id] = input.value;
+        }
+    });
+    
+    // Cerrar modal de ejecución
+    bootstrap.Modal.getInstance(document.getElementById('executeModal')).hide();
+    
+    // Mostrar modal de progreso
+    const progressModal = new bootstrap.Modal(document.getElementById('progressModal'));
+    progressModal.show();
+    
+    // Ejecutar bot
+    fetch('/api/scraping/execute/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({
+            bot_name: currentBotName,
+            parameters: parameters
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.task_id) {
+            currentTaskId = data.task_id;
+            startProgressTracking();
+        } else {
+            alert('Error: ' + (data.error || 'Error desconocido'));
+        }
+    })
+    .catch(error => {
+        alert('Error de conexión: ' + error);
+    });
+}
+
+function startProgressTracking() {
+    progressInterval = setInterval(() => {
+        if (currentTaskId) {
+            fetch(`/bot-status/${currentTaskId}/`)
+            .then(response => response.json())
+            .then(data => {
+                updateProgress(data.progress || 0, data.result?.progress_message || 'Procesando...');
+                
+                if (data.status === 'SUCCESS') {
+                    clearInterval(progressInterval);
+                    showResult(data.result);
+                } else if (data.status === 'FAILURE') {
+                    clearInterval(progressInterval);
+                    showError(data.error);
+                }
+            })
+            .catch(error => console.error('Error tracking progress:', error));
+        }
+    }, 2000);
+}
+
+function updateProgress(percentage, message) {
+    const progressBar = document.getElementById('progressBar');
+    progressBar.style.width = percentage + '%';
+    progressBar.textContent = percentage + '%';
+    document.getElementById('progressMessage').textContent = message;
+}
+
+function showResult(result) {
+    document.getElementById('progressResult').style.display = 'block';
+    document.getElementById('resultText').textContent = JSON.stringify(result, null, 2);
+    updateProgress(100, 'Completado');
+}
+
+function showError(error) {
+    document.getElementById('progressMessage').innerHTML = 
+        '<span class="text-danger">Error: ' + error + '</span>';
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}
