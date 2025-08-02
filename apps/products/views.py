@@ -1,3 +1,4 @@
+import logging
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
@@ -131,3 +132,81 @@ def price_history_api(request, product_id):
         
     except Product.DoesNotExist:
         return JsonResponse({'error': 'Producto no encontrado'}, status=404)
+
+
+@api_view(['POST'])
+def price_history_by_title(request):
+    """
+    API para obtener historial de precios por título del producto,
+    retornando datos para gráfica de línea (precio y precio sin descuento).
+    """
+    import json
+    print("Procesando solicitud de historial de precios por título")
+    try:
+        data = json.loads(request.body)
+        title = data.get('title')
+        source = data.get('source', 'Amazon')
+
+        if not title:
+            return JsonResponse({'error': 'Título requerido'}, status=400)
+
+        # Generar hash del título para buscar
+        title_hash = Product.generate_title_hash(title)
+
+        print(f"Buscando producto por título: {title} (hash: {title_hash})")
+        
+        # Buscar registros directamente en PriceHistory
+        # usando el producto que coincida con el título
+        history = PriceHistory.objects.filter(
+            product__title_hash=title_hash,
+            product__source=source
+        ).order_by('recorded_at')
+        
+        if not history.exists():
+            print(f"No se encontró historial para el título: {title}")
+            return JsonResponse({
+                'product_title': title,
+                'price_history': [],
+                'datasets': {
+                    'sale_price': [],
+                    'original_price': [],
+                    'dates': []
+                }
+            })
+
+        # Obtener el producto del primer registro para información adicional
+        product = history.first().product
+        print(f"Producto encontrado: {product.title} (ID: {product.id})")
+
+        # Preparar datos para la gráfica de líneas
+        sale_price = []
+        original_price = []
+        dates = []
+
+        for record in history:
+            sale_price.append(float(record.current_price))
+            original_price.append(
+                float(record.original_price)
+                if record.original_price
+                else float(record.current_price)
+            )
+            dates.append(record.recorded_at.isoformat())
+        print(f"Historial de precios encontrado: {len(history)} registros")
+        response_data = {
+            'product_title': product.title,
+            'product_id': product.id,
+            'source': product.source,
+            'datasets': {
+                'sale_price': sale_price,
+                'original_price': original_price,
+                'dates': dates
+            },
+            'total_records': len(sale_price)
+        }
+
+        return JsonResponse(response_data)
+
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'JSON inválido'}, status=400)
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)

@@ -264,9 +264,10 @@ def save_products_with_history(products_data, task):
                 )
                 
                 stats['new_products'] += 1
-            
+            print(f"Producto guardado: {product.title} (ID: {product.id})")
             # Crear registro de historial de precio
             if product_data.get('current_price'):
+                print("|||||||||||Creando registro de historial de precio")
                 PriceHistory.objects.create(
                     product=product,
                     current_price=product_data.get('current_price'),

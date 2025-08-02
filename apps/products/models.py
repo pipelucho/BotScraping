@@ -61,6 +61,29 @@ class Product(models.Model):
         # Generar hash SHA-256
         return hashlib.sha256(clean_title.encode('utf-8')).hexdigest()
     
+    @classmethod
+    def get_or_create_product(cls, title, url, source, **defaults):
+        """
+        Obtiene un producto existente o crea uno nuevo basado en el título.
+        Evita duplicados usando el hash del título.
+        """
+        title_hash = cls.generate_title_hash(title)
+        
+        try:
+            # Buscar producto existente por hash del título
+            product = cls.objects.get(title_hash=title_hash)
+            return product, False  # False = no fue creado
+        except cls.DoesNotExist:
+            # Crear nuevo producto
+            defaults.update({
+                'title': title,
+                'title_hash': title_hash,
+                'url': url,
+                'source': source,
+            })
+            product = cls.objects.create(**defaults)
+            return product, True  # True = fue creado
+    
     def __str__(self):
         return f"{self.title[:50]} - {self.source}"
     
@@ -85,8 +108,16 @@ class PriceHistory(models.Model):
         max_digits=10, decimal_places=2, null=True
     )
     discount_percentage = models.IntegerField(default=0)
+    rating = models.FloatField(null=True, blank=True)
     is_available = models.BooleanField(default=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
+    
+    # Clasificación basada en la búsqueda que encontró este producto
+    search_classification = models.CharField(
+        max_length=200,
+        default='sin_clasificar',
+        help_text="Palabra clave de búsqueda que encontró este producto"
+    )
     
     # Información adicional del momento de captura
     scraping_task = models.ForeignKey(
@@ -103,13 +134,16 @@ class PriceHistory(models.Model):
         indexes = [
             models.Index(fields=['product', 'recorded_at']),
             models.Index(fields=['recorded_at']),
+            models.Index(fields=['search_classification']),
+            models.Index(fields=['product', 'search_classification']),
         ]
     
     def __str__(self):
         date_str = self.recorded_at.strftime('%Y-%m-%d %H:%M')
         return (
             f"{self.product.title[:30]} - "
-            f"${self.current_price} ({date_str})"
+            f"${self.current_price} - {self.search_classification} "
+            f"({date_str})"
         )
     
     @property

@@ -7,6 +7,16 @@ import time
 import random
 from fake_useragent import UserAgent
 import logging
+import os
+import sys
+import django
+
+# Configurar Django para poder usar los modelos
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'scraping_project.settings')
+django.setup()
+
+from apps.products.models import Product, PriceHistory
 
 # Configuración del bot
 BOT_NAME = "Amazon Scraper"
@@ -234,7 +244,6 @@ def run_scraper(parameters: dict, progress_callback=None):
             for container in product_containers:
                 # Solo imprimir para el primer producto encontrado
                 if not hasattr(run_scraper, "_printed_first"):
-                    print(container.prettify())
                     run_scraper._printed_first = True
                     # Guardar el enlace del primer producto
                     link_elem = container.find('a', class_='a-link-normal')
@@ -245,7 +254,6 @@ def run_scraper(parameters: dict, progress_callback=None):
                         f"https://www.amazon.com{link_elem.get('href')}"
                         if link_elem else ""
                     )
-                    print("Primer enlace de producto:", product_url)
                 try:
                     product_data = extract_product_data(
                         container, min_discount
@@ -275,9 +283,18 @@ def run_scraper(parameters: dict, progress_callback=None):
     ]
     filtered_products.sort(key=lambda x: x.get('discount', 0), reverse=True)
     
+    # Guardar productos en la base de datos
+    if progress_callback:
+        progress_callback(95, "Guardando productos en base de datos...")
+    
+    saved_products = save_products_to_db(
+        filtered_products, search_query, progress_callback
+    )
+    
     result = {
         'total_products': len(products),
         'products_with_discount': len(filtered_products),
+        'products_saved_to_db': saved_products,
         'search_query': search_query,
         'max_pages': max_pages,
         'min_discount': min_discount,
@@ -324,7 +341,6 @@ def extract_product_data(container, min_discount=0):
         else:
             title = "Sin título"
         
-        print(f"Título extraído: {title}")
         
         # Buscar precios usando los nuevos selectores
         current_price = None
@@ -333,14 +349,12 @@ def extract_product_data(container, min_discount=0):
         
         # Método principal: buscar precio actual en span.a-offscreen
         price_spans = container.find_all('span', class_='a-offscreen')
-        print(f"Encontrados {len(price_spans)} spans a-offscreen")
         
         if price_spans:
             # Recorrer todos los spans y extraer los valores numéricos
             prices = []
             for span in price_spans:
                 text = span.get_text().strip()
-                print(f"Texto del span: '{text}'")
                 if 'US$' in text:
                     try:
                         price_value = text.split('US$')[-1].strip().replace(
@@ -348,31 +362,19 @@ def extract_product_data(container, min_discount=0):
                         )
                         price_float = float(price_value)
                         prices.append(price_float)
-                        print(f"Precio extraído: {price_float}")
                     except ValueError as e:
-                        print(
-                            f"Error convirtiendo precio '{price_value}': {e}"
-                        )
+                     
                         continue
             
-            print(f"Precios encontrados: {prices}")
             if prices:
                 current_price = prices[0]
                 original_price = prices[-1] if len(prices) > 1 else prices[0]
-                print(
-                    f"Precio actual: {current_price}, "
-                    f"Precio original: {original_price}"
-                )
+               
 
         if not current_price:
-            print("No se encontró precio actual")
             return None  # Skip si no tiene precio
         
-        # Calcular descuento si tenemos ambos precios
-        print(
-            f"Current Price: {current_price}, "
-            f"Original Price: {original_price}"
-        )
+
         if original_price and original_price > current_price:
             discount = round(
                 ((original_price - current_price) / original_price) * 100, 1
@@ -613,3 +615,90 @@ def extract_detailed_shipping_info(session, product_url):
             'import_charges': 'Unknown', 
             'total_cost': 'Unknown'
         }
+
+
+def save_products_to_db(products, search_query, progress_callback=None):
+    """
+    Guarda productos en la base de datos.
+    - Busca productos existentes por título para evitar duplicados
+    - Crea registros en PriceHistory para cada scraping
+    """
+    from apps.scraping_manager.models import ScrapingTask
+    
+    saved_count = 0
+    new_products = 0
+    price_histories = 0
+    
+    # Intentar obtener la tarea actual del contexto
+    current_task = None
+    try:
+        # Si hay una tarea en ejecución, obtenerla
+        current_task = ScrapingTask.objects.filter(
+            status='STARTED'
+        ).order_by('-started_at').first()
+    except Exception:
+        pass
+    
+    for i, product_data in enumerate(products):
+        try:
+            # Progreso opcional
+            if progress_callback and i % 10 == 0:
+                progress = 95 + (i / len(products)) * 4  # 95-99%
+                progress_callback(
+                    int(progress),
+                    f"Guardando producto {i+1}/{len(products)}"
+                )
+            
+            # Obtener o crear producto basado en título único
+            product, created = Product.get_or_create_product(
+                title=product_data['title'],
+                url=product_data['url'],
+                source='Amazon',
+                description=product_data.get('description', ''),
+                current_price=product_data.get('current_price'),
+                original_price=product_data.get('original_price'),
+                discount_percentage=product_data.get('discount', 0),
+                rating=product_data.get('rating'),
+                image_url=product_data.get('image_url', ''),
+                category=product_data.get('category', ''),
+                is_available=True,
+                scraping_task=current_task,
+            )
+            
+            if created:
+                new_products += 1
+                logger.info(f"Nuevo producto creado: {product.title[:50]}...")
+            else:
+                logger.info(
+                    f"Producto existente encontrado: {product.title[:50]}..."
+                )
+            
+            # Crear siempre registro en PriceHistory
+            PriceHistory.objects.create(
+                product=product,
+                current_price=product_data.get('current_price'),
+                original_price=product_data.get('original_price'),
+                discount_percentage=product_data.get('discount', 0),
+                rating=product_data.get('rating'),
+                is_available=True,
+                search_classification=search_query,  # Búsqueda
+                scraping_task=current_task,
+            )
+            price_histories += 1
+            saved_count += 1
+            
+        except Exception as e:
+            title = product_data.get('title', 'Unknown')
+            logger.error(f"Error guardando producto '{title}': {e}")
+    
+    logger.info(
+        f"Guardado completado: {new_products} productos nuevos, "
+        f"{price_histories} registros de precio, "
+        f"{saved_count} productos procesados"
+    )
+    
+    return {
+        'total_processed': saved_count,
+        'new_products': new_products,
+        'price_histories': price_histories,
+    }
