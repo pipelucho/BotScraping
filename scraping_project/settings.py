@@ -93,7 +93,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 # Internationalization
 LANGUAGE_CODE = 'es-es'
-TIME_ZONE = 'America/Mexico_City'
+TIME_ZONE = 'America/Bogota'  # Zona horaria de Colombia (UTC-5)
 USE_I18N = True
 USE_TZ = True
 

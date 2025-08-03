@@ -1,0 +1,240 @@
+{% extends 'base.html' %}
+
+{% block title %}Configuración Dropshipping{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <!-- Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <h1><i class="fas fa-cog"></i> Configuración Dropshipping</h1>
+                    <p class="text-muted">Administra los parámetros del sistema de dropshipping</p>
+                </div>
+                <div>
+                    <a href="{% url 'products:dropshipping' %}" class="btn btn-primary">
+                        <i class="fas fa-store"></i> Ver Tienda
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mensajes -->
+    {% if messages %}
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="row">
+        <!-- Configuración Principal -->
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-percentage"></i> Margen de Ganancia</h5>
+                </div>
+                <div class="card-body">
+                    <form method="post">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label for="profit_margin" class="form-label">
+                                Porcentaje de ganancia ({{ min_margin }}% - {{ max_margin }}%)
+                            </label>
+                            <div class="input-group">
+                                <input type="number" 
+                                       class="form-control" 
+                                       id="profit_margin" 
+                                       name="profit_margin" 
+                                       value="{{ current_margin }}"
+                                       min="{{ min_margin }}" 
+                                       max="{{ max_margin }}" 
+                                       step="0.1" 
+                                       required>
+                                <span class="input-group-text">%</span>
+                            </div>
+                            <div class="form-text">
+                                Margen actual: {{ current_margin }}%
+                            </div>
+                        </div>
+                        
+                        <button type="submit" class="btn btn-success">
+                            <i class="fas fa-save"></i> Guardar Cambios
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Información de WhatsApp -->
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fab fa-whatsapp"></i> Configuración WhatsApp</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Número de WhatsApp</label>
+                        <div class="input-group">
+                            <span class="input-group-text">+</span>
+                            <input type="text" class="form-control" value="{{ whatsapp_number }}" readonly>
+                        </div>
+                        <div class="form-text">
+                            Para cambiar el número, modifica el archivo de configuración
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Plantilla de mensaje</label>
+                        <textarea class="form-control" rows="6" readonly>{{ message_template }}</textarea>
+                        <div class="form-text">
+                            El mensaje se personaliza automáticamente con los datos del producto
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Simulador de precios -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-calculator"></i> Simulador de Precios</h5>
+                    <small class="text-muted">TRM actual: ${{ trm_info.trm|floatformat:0 }} COP/USD</small>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <label class="form-label">Precio de compra (USD)</label>
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+                                <input type="number" 
+                                       class="form-control" 
+                                       id="base_price" 
+                                       value="100" 
+                                       step="0.01" 
+                                       min="0"
+                                       oninput="calculatePrice()">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Precio de venta (USD)</label>
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+                                <input type="text" class="form-control" id="sale_price" readonly>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Precio de venta (COP)</label>
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+                                <input type="text" class="form-control" id="sale_price_cop" readonly>
+                                <span class="input-group-text">COP</span>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Ganancia (USD)</label>
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+                                <input type="text" class="form-control" id="profit_amount" readonly>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Estadísticas rápidas -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-chart-bar"></i> Información del Sistema</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row text-center">
+                        <div class="col-md-2">
+                            <div class="border rounded p-3">
+                                <h3 class="text-success">{{ current_margin }}%</h3>
+                                <small class="text-muted">Margen Actual</small>
+                            </div>
+                        </div>
+                        <div class="col-md-2">
+                            <div class="border rounded p-3">
+                                <h3 class="text-primary">+{{ whatsapp_number }}</h3>
+                                <small class="text-muted">WhatsApp</small>
+                            </div>
+                        </div>
+                        <div class="col-md-2">
+                            <div class="border rounded p-3">
+                                <h3 class="text-info">{{ min_margin }}% - {{ max_margin }}%</h3>
+                                <small class="text-muted">Rango Permitido</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="border rounded p-3">
+                                <h3 class="text-warning">${{ trm_info.trm|floatformat:0 }}</h3>
+                                <small class="text-muted">TRM COP/USD</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="border rounded p-3">
+                                <h3 class="text-secondary">{{ trm_info.formatted_date }}</h3>
+                                <small class="text-muted">Fecha TRM</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const TRM_RATE = {{ trm_info.trm }};
+
+function formatCOPPrice(amount) {
+    return parseInt(amount).toLocaleString('es-CO');
+}
+
+function calculatePrice() {
+    const basePrice = parseFloat(document.getElementById('base_price').value) || 0;
+    const margin = {{ current_margin }};
+    
+    const salePrice = basePrice * (1 + margin / 100);
+    const profitAmount = basePrice * (margin / 100);
+    const salePriceCOP = salePrice * TRM_RATE;
+    
+    document.getElementById('sale_price').value = salePrice.toFixed(2);
+    document.getElementById('profit_amount').value = profitAmount.toFixed(2);
+    document.getElementById('sale_price_cop').value = formatCOPPrice(salePriceCOP);
+}
+
+// Calcular al cargar la página
+document.addEventListener('DOMContentLoaded', function() {
+    calculatePrice();
+});
+
+// Actualizar cuando cambie el margen
+document.getElementById('profit_margin').addEventListener('input', function() {
+    // Actualizar simulador en tiempo real (opcional)
+    const newMargin = parseFloat(this.value) || 0;
+    const basePrice = parseFloat(document.getElementById('base_price').value) || 0;
+    
+    const salePrice = basePrice * (1 + newMargin / 100);
+    const profitAmount = basePrice * (newMargin / 100);
+    const salePriceCOP = salePrice * TRM_RATE;
+    
+    document.getElementById('sale_price').value = salePrice.toFixed(2);
+    document.getElementById('profit_amount').value = profitAmount.toFixed(2);
+    document.getElementById('sale_price_cop').value = formatCOPPrice(salePriceCOP);
+});
+</script>
+{% endblock %}

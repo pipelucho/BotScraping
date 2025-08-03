@@ -9,6 +9,9 @@ urlpatterns = [
     path('<int:pk>/history/', views.ProductPriceHistoryView.as_view(), 
          name='price_history'),
     path('search/', views.ProductSearchView.as_view(), name='search'),
+    path('dropshipping/', views.DropshippingView.as_view(), name='dropshipping'),
+    path('dropshipping/config/', views.DropshippingConfigView.as_view(), 
+         name='dropshipping_config'),
     
     # APIs
     path('api/<int:product_id>/history/', 

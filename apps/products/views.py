@@ -5,7 +5,7 @@ from rest_framework.decorators import api_view
 from django.shortcuts import get_object_or_404, render
 from django.http import JsonResponse
 from django.views.generic import TemplateView
-from django.db.models import Q, Count, Max, Min, Avg
+from django.db.models import Q, Count, Max, Min, Avg, Case, When, F, DecimalField
 from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
 from .models import Product, PriceHistory
 
@@ -321,3 +321,158 @@ def product_history_detail(request, product_id):
         return JsonResponse({'error': 'Producto no encontrado'}, status=404)
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
+
+
+class DropshippingView(TemplateView):
+    """Vista para la página de dropshipping con productos del día"""
+    template_name = 'products/dropshipping.html'
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        
+        # Importar configuración y servicio de divisas
+        from .dropshipping_config import DropshippingConfig
+        from .currency_service import CurrencyService
+        
+        # Obtener configuración del margen de ganancia
+        profit_margin = DropshippingConfig.get_profit_margin()
+        
+        # Obtener fecha actual en zona horaria configurada (Colombia)
+        from django.utils import timezone
+        
+        # Django usará automáticamente la zona horaria configurada en settings
+        today = timezone.localtime().date()
+        
+        # Filtrar productos scrapeados hoy y disponibles
+        products_queryset = Product.objects.filter(
+            scraped_at__date=today,
+            is_available=True
+        ).order_by('-scraped_at')
+        
+        # Crear lista con precios calculados para mostrar al cliente
+        products = []
+        for product in products_queryset:
+            try:
+                current_price = float(product.current_price or 0)
+                original_price = float(product.original_price or 0)
+                
+                # Solo procesar productos con precio válido
+                if current_price > 0 or original_price > 0:
+                    # Calcular precios con margen incluido
+                    # El cliente verá estos como precios originales
+                    
+                    if current_price > 0 and original_price > 0:
+                        # Producto con descuento
+                        factor = (1 + profit_margin / 100)
+                        customer_original_price = original_price * factor
+                        customer_current_price = current_price * factor
+                        
+                        # Mantener el mismo porcentaje de descuento visual
+                        discount_percentage = product.discount_percentage
+                    elif current_price > 0:
+                        # Solo precio actual
+                        factor = (1 + profit_margin / 100)
+                        customer_current_price = current_price * factor
+                        customer_original_price = customer_current_price
+                        discount_percentage = 0
+                    else:
+                        # Solo precio original
+                        factor = (1 + profit_margin / 100)
+                        customer_original_price = original_price * factor
+                        customer_current_price = customer_original_price
+                        discount_percentage = 0
+                    
+                    # Convertir precios a COP
+                    current_cop = CurrencyService.usd_to_cop(
+                        customer_current_price
+                    )
+                    original_cop = CurrencyService.usd_to_cop(
+                        customer_original_price
+                    )
+                    
+                    # Asignar precios calculados al producto
+                    product.customer_current_price = round(
+                        customer_current_price, 2
+                    )
+                    product.customer_original_price = round(
+                        customer_original_price, 2
+                    )
+                    product.customer_current_price_cop = current_cop
+                    product.customer_original_price_cop = original_cop
+                    product.customer_current_price_cop_formatted = (
+                        CurrencyService.format_cop_price(current_cop)
+                    )
+                    product.customer_original_price_cop_formatted = (
+                        CurrencyService.format_cop_price(original_cop)
+                    )
+                    product.display_discount = discount_percentage
+                    
+                    # Mantener precios reales para cálculos internos
+                    product.real_current_price = current_price
+                    product.real_original_price = original_price
+                    
+                    products.append(product)
+            except (TypeError, ValueError):
+                # Omitir productos con precios inválidos
+                continue
+        
+        context.update({
+            'products': products,
+            'profit_margin': profit_margin,
+            'whatsapp_number': DropshippingConfig.get_whatsapp_number(),
+            'products_count': len(products),
+            'today': today,
+            'today_formatted': today.strftime('%d/%m/%Y'),
+            'current_time_colombia': timezone.localtime(),
+            'message_template': DropshippingConfig.get_message_template(),
+            'trm_info': CurrencyService.get_trm_info()
+        })
+        
+        return context
+
+
+class DropshippingConfigView(TemplateView):
+    """Vista para administrar la configuración de dropshipping"""
+    template_name = 'products/dropshipping_config.html'
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        from .dropshipping_config import DropshippingConfig
+        from .currency_service import CurrencyService
+        
+        context.update({
+            'current_margin': DropshippingConfig.get_profit_margin(),
+            'min_margin': DropshippingConfig.MIN_PROFIT_MARGIN,
+            'max_margin': DropshippingConfig.MAX_PROFIT_MARGIN,
+            'whatsapp_number': DropshippingConfig.get_whatsapp_number(),
+            'message_template': DropshippingConfig.get_message_template(),
+            'trm_info': CurrencyService.get_trm_info()
+        })
+        
+        return context
+    
+    def post(self, request, *args, **kwargs):
+        from .dropshipping_config import DropshippingConfig
+        from django.contrib import messages
+        from django.http import HttpResponseRedirect
+        
+        new_margin = request.POST.get('profit_margin')
+        if new_margin:
+            try:
+                margin_value = float(new_margin)
+                if DropshippingConfig.set_profit_margin(margin_value):
+                    messages.success(
+                        request, 
+                        f'Margen de ganancia actualizado a {margin_value}%'
+                    )
+                else:
+                    messages.error(
+                        request,
+                        f'El margen debe estar entre '
+                        f'{DropshippingConfig.MIN_PROFIT_MARGIN}% y '
+                        f'{DropshippingConfig.MAX_PROFIT_MARGIN}%'
+                    )
+            except ValueError:
+                messages.error(request, 'Por favor ingresa un número válido')
+        
+        return HttpResponseRedirect(request.path)
