@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, render
 from django.http import JsonResponse
 from django.views.generic import TemplateView
 from django.db.models import Q, Count, Max, Min, Avg
+from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
 from .models import Product, PriceHistory
 
 
@@ -221,13 +222,26 @@ class ProductSearchView(TemplateView):
         context = super().get_context_data(**kwargs)
         
         search_query = self.request.GET.get('q', '').strip()
+        page = self.request.GET.get('page', 1)
+        per_page = self.request.GET.get('per_page', '10')
+        
+        # Validar per_page
+        try:
+            per_page = int(per_page)
+            if per_page not in [10, 25, 50, 100]:
+                per_page = 10
+        except (ValueError, TypeError):
+            per_page = 10
+        
         context['search_query'] = search_query
+        context['per_page'] = per_page
         context['products'] = []
         context['total_results'] = 0
+        context['page_obj'] = None
         
         if search_query:
             # Buscar productos que contengan el término de búsqueda
-            products = Product.objects.filter(
+            products_queryset = Product.objects.filter(
                 Q(title__icontains=search_query)
             ).annotate(
                 history_count=Count('price_history'),
@@ -240,8 +254,20 @@ class ProductSearchView(TemplateView):
                 history_count__gt=0  # Solo productos con historial
             ).order_by('-latest_record')
             
-            context['products'] = products
-            context['total_results'] = products.count()
+            # Paginación
+            paginator = Paginator(products_queryset, per_page)
+            context['total_results'] = paginator.count
+            
+            try:
+                page_obj = paginator.page(page)
+            except PageNotAnInteger:
+                page_obj = paginator.page(1)
+            except EmptyPage:
+                page_obj = paginator.page(paginator.num_pages)
+            
+            context['products'] = page_obj
+            context['page_obj'] = page_obj
+            context['paginator'] = paginator
         
         return context
 

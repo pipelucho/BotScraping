@@ -3,189 +3,392 @@
 {% block title %}Búsqueda de Productos{% endblock %}
 
 {% block content %}
-<div class="container-fluid mt-4">
-    <div class="row mb-4">
-        <div class="col-12">
-            <h1><i class="fas fa-search"></i> Búsqueda de Productos</h1>
-            <p class="text-muted">Busca y explora el historial de productos capturados</p>
-        </div>
-    </div>
+<style>
+.line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Mejorar contraste para temas oscuros y claros */
+.header-badge-page {
+    background: rgba(255, 255, 255, 0.95);
+    color: #1e40af;
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.header-badge-count {
+    background: linear-gradient(135deg, #fbbf24, #f59e0b);
+    color: #1e3a8a;
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+/* Asegurar que los iconos mantengan su tamaño */
+.expand-icon {
+    font-size: 0.875rem !important;
+    transition: transform 0.2s ease-in-out;
+}
+
+.expand-icon.rotated {
+    transform: rotate(90deg);
+}
+
+@media (prefers-color-scheme: dark) {
+    .header-badge-page {
+        background: rgba(30, 41, 59, 0.95);
+        color: #60a5fa;
+        border: 1px solid rgba(71, 85, 105, 0.5);
+    }
     
-    <!-- Formulario de búsqueda -->
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-body">
-                    <form method="GET" class="row g-3">
-                        <div class="col-md-10">
-                            <label for="search-input" class="form-label">Buscar productos:</label>
+    .header-badge-count {
+        background: linear-gradient(135deg, #f59e0b, #d97706);
+        color: #1e293b;
+    }
+}
+</style>
+
+<div class="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <div class="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full mb-4">
+                <i class="fas fa-search text-white text-2xl"></i>
+            </div>
+            <h1 class="text-4xl font-bold text-gray-900 mb-2">Búsqueda de Productos</h1>
+            <p class="text-lg text-gray-600">Explora y analiza el historial de productos capturados</p>
+        </div>
+        
+        <!-- Formulario de búsqueda -->
+        <div class="bg-white rounded-2xl shadow-xl p-6 mb-8" x-data="{ showPerPage: false }">
+            <form method="GET" class="space-y-4">
+                <!-- Fila principal de búsqueda -->
+                <div class="flex flex-col md:flex-row gap-4">
+                    <div class="flex-1">
+                        <label for="search-input" class="block text-sm font-medium text-gray-700 mb-2">
+                            Buscar productos:
+                        </label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <i class="fas fa-search text-gray-400"></i>
+                            </div>
                             <input type="text" 
-                                   class="form-control" 
+                                   class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-lg"
                                    id="search-input" 
                                    name="q" 
                                    value="{{ search_query }}" 
                                    placeholder="Ej: teclado, monitor, mouse, samsung..."
                                    autofocus>
                         </div>
-                        <div class="col-md-2 d-flex align-items-end">
-                            <button type="submit" class="btn btn-primary w-100">
-                                <i class="fas fa-search"></i> Buscar
-                            </button>
+                    </div>
+                    <div class="md:w-auto">
+                        <label class="block text-sm font-medium text-gray-700 mb-2 md:invisible">
+                            Buscar
+                        </label>
+                        <button type="submit" 
+                                class="w-full md:w-auto px-8 py-3 bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-semibold rounded-xl hover:from-blue-600 hover:to-indigo-700 focus:ring-4 focus:ring-blue-200 transition-all duration-200 shadow-lg">
+                            <i class="fas fa-search mr-2"></i>Buscar
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Opciones adicionales -->
+                {% if search_query %}
+                <div class="flex flex-col sm:flex-row gap-4 items-center justify-between pt-4 border-t border-gray-200">
+                    <div class="flex items-center space-x-4">
+                        <label for="per_page" class="text-sm font-medium text-gray-700">
+                            Resultados por página:
+                        </label>
+                        <select name="per_page" 
+                                id="per_page" 
+                                class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                onchange="this.form.submit()">
+                            <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
+                            <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
+                            <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
+                            <option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
+                        </select>
+                    </div>
+                    
+                    {% if page_obj %}
+                    <div class="text-sm text-gray-600">
+                        Mostrando {{ page_obj.start_index }}-{{ page_obj.end_index }} de {{ total_results }} resultados
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+                
+                <!-- Mantener parámetros ocultos -->
+                {% if page_obj.number and page_obj.number != 1 %}
+                <input type="hidden" name="page" value="{{ page_obj.number }}">
+                {% endif %}
+            </form>
+        </div>
+        
+        <!-- Resultados -->
+        {% if search_query %}
+            <div class="bg-white rounded-2xl shadow-xl overflow-hidden">
+                <div class="bg-gradient-to-r from-blue-500 to-indigo-600 px-6 py-4">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-xl font-bold text-white flex items-center">
+                            <i class="fas fa-list mr-3"></i>
+                            Resultados para "{{ search_query }}"
+                        </h2>
+                        <div class="flex items-center space-x-4">
+                            {% if page_obj %}
+                            <span class="header-badge-page px-3 py-1 rounded-full text-sm font-bold shadow-lg">
+                                Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}
+                            </span>
+                            {% endif %}
+                            <span class="header-badge-count px-4 py-2 rounded-full text-sm font-bold shadow-lg">
+                                {{ total_results }} producto{{ total_results|pluralize }}
+                            </span>
                         </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <!-- Resultados -->
-    {% if search_query %}
-        <div class="row">
-            <div class="col-12">
-                <div class="card">
-                    <div class="card-header">
-                        <h5 class="mb-0">
-                            <i class="fas fa-list"></i> 
-                            Resultados para "{{ search_query }}" 
-                            <span class="badge bg-primary">{{ total_results }}</span>
-                        </h5>
                     </div>
-                    <div class="card-body">
-                        {% if products %}
-                            <div class="table-responsive">
-                                <table class="table table-hover">
-                                    <thead class="table-dark">
-                                        <tr>
-                                            <th width="5%"></th>
-                                            <th width="40%">Producto</th>
-                                            <th width="15%">Fuente</th>
-                                            <th width="15%">Último Precio</th>
-                                            <th width="10%">Registros</th>
-                                            <th width="15%">Última Captura</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {% for product in products %}
-                                        <tr class="product-row" 
-                                            data-product-id="{{ product.id }}"
-                                            style="cursor: pointer;">
-                                            <td>
-                                                <i class="fas fa-chevron-right expand-icon" 
-                                                   data-product-id="{{ product.id }}"></i>
-                                            </td>
-                                            <td>
-                                                <div class="d-flex align-items-center">
-                                                    {% if product.image_url %}
-                                                        <img src="{{ product.image_url }}" 
-                                                             alt="{{ product.title }}" 
-                                                             class="me-3"
-                                                             style="width: 50px; height: 50px; object-fit: cover;">
+                </div>
+                
+                {% if products %}
+                    <div class="divide-y divide-gray-200">
+                        {% for product in products %}
+                        <!-- Fila del producto -->
+                        <div class="product-row hover:bg-gray-50 transition-colors duration-200 cursor-pointer" 
+                             data-product-id="{{ product.id }}">
+                            <div class="px-6 py-4">
+                                <div class="flex items-start space-x-4">
+                                    <!-- Icono expandir -->
+                                    <div class="flex-shrink-0 mt-2">
+                                        <div class="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 hover:bg-gray-200 transition-colors duration-200">
+                                            <i class="fas fa-chevron-right expand-icon text-gray-600" 
+                                               data-product-id="{{ product.id }}"></i>
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Imagen y título -->
+                                    <div class="flex-1 min-w-0">
+                                        <div class="flex items-start space-x-4">
+                                            {% if product.image_url %}
+                                            <div class="flex-shrink-0">
+                                                <img src="{{ product.image_url }}" 
+                                                     alt="{{ product.title }}" 
+                                                     class="w-20 h-20 rounded-lg object-cover border border-gray-200 shadow-sm">
+                                            </div>
+                                            {% endif %}
+                                            <div class="min-w-0 flex-1">
+                                                <div x-data="{ expanded: false }" class="mb-2">
+                                                    <h3 class="text-lg font-semibold text-gray-900" 
+                                                        :class="expanded ? '' : 'line-clamp-2'">
+                                                        {{ product.title }}
+                                                    </h3>
+                                                    {% if product.title|length > 100 %}
+                                                    <button @click.stop="expanded = !expanded" 
+                                                            class="text-blue-600 hover:text-blue-800 text-sm font-medium mt-1">
+                                                        <span x-show="!expanded">ver más</span>
+                                                        <span x-show="expanded">ver menos</span>
+                                                    </button>
                                                     {% endif %}
-                                                    <div>
-                                                        <strong>{{ product.title|truncatechars:80 }}</strong>
-                                                        {% if product.discount_percentage > 0 %}
-                                                            <br><span class="badge bg-danger">-{{ product.discount_percentage }}%</span>
-                                                        {% endif %}
-                                                    </div>
                                                 </div>
-                                            </td>
-                                            <td>
-                                                <span class="badge bg-info">{{ product.source }}</span>
-                                            </td>
-                                            <td>
-                                                <strong class="text-success">
-                                                    ${{ product.latest_price|floatformat:2 }}
-                                                </strong>
-                                                {% if product.min_price != product.max_price %}
-                                                    <br><small class="text-muted">
-                                                        Rango: ${{ product.min_price|floatformat:2 }} - ${{ product.max_price|floatformat:2 }}
-                                                    </small>
-                                                {% endif %}
-                                            </td>
-                                            <td>
-                                                <span class="badge bg-secondary">{{ product.history_count }}</span>
-                                            </td>
-                                            <td>
-                                                <small>{{ product.latest_record|date:"d/m/Y H:i" }}</small>
-                                            </td>
-                                        </tr>
-                                        <!-- Fila expandible para el historial -->
-                                        <tr class="history-row" 
-                                            id="history-{{ product.id }}" 
-                                            style="display: none;">
-                                            <td colspan="6" class="p-0">
-                                                <div class="bg-light p-3">
-                                                    <div class="d-flex justify-content-between align-items-center mb-3">
-                                                        <h6 class="mb-0">
-                                                            <i class="fas fa-history"></i> 
-                                                            Historial de Precios
-                                                        </h6>
-                                                        <div>
-                                                            <button class="btn btn-sm btn-primary me-2" 
-                                                                    onclick="showPriceChart({{ product.id }}, '{{ product.title|escapejs }}')">
-                                                                <i class="fas fa-chart-line"></i> Ver Gráfico
-                                                            </button>
-                                                            <a href="{{ product.url }}" 
-                                                               target="_blank" 
-                                                               class="btn btn-sm btn-outline-primary">
-                                                                <i class="fas fa-external-link-alt"></i> Ver Producto
-                                                            </a>
-                                                        </div>
-                                                    </div>
-                                                    <div id="history-content-{{ product.id }}">
-                                                        <div class="text-center">
-                                                            <i class="fas fa-spinner fa-spin"></i> Cargando historial...
-                                                        </div>
-                                                    </div>
+                                                <div class="flex items-center space-x-3">
+                                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                                                        {{ product.source }}
+                                                    </span>
+                                                    {% if product.discount_percentage > 0 %}
+                                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                                                        -{{ product.discount_percentage }}% OFF
+                                                    </span>
+                                                    {% endif %}
                                                 </div>
-                                            </td>
-                                        </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Información de precio -->
+                                    <div class="flex-shrink-0 text-right">
+                                        <div class="text-2xl font-bold text-green-600">
+                                            ${{ product.latest_price|floatformat:2 }}
+                                        </div>
+                                        {% if product.min_price != product.max_price %}
+                                        <div class="text-sm text-gray-500">
+                                            Rango: ${{ product.min_price|floatformat:2 }} - ${{ product.max_price|floatformat:2 }}
+                                        </div>
+                                        {% endif %}
+                                    </div>
+                                    
+                                    <!-- Estadísticas -->
+                                    <div class="flex-shrink-0 text-center">
+                                        <div class="bg-gray-100 rounded-full px-3 py-1 text-sm font-medium text-gray-700">
+                                            {{ product.history_count }} registros
+                                        </div>
+                                        <div class="text-xs text-gray-500 mt-1">
+                                            {{ product.latest_record|date:"d/m/Y H:i" }}
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
-                        {% else %}
-                            <div class="text-center py-5">
-                                <i class="fas fa-search text-muted" style="font-size: 3rem;"></i>
-                                <h5 class="mt-3 text-muted">No se encontraron productos</h5>
-                                <p class="text-muted">
-                                    No hay productos que coincidan con tu búsqueda "{{ search_query }}"
-                                </p>
+                        </div>
+                        
+                        <!-- Fila expandible para el historial -->
+                        <div class="history-row bg-gray-50 border-t border-gray-200" 
+                             id="history-{{ product.id }}" 
+                             style="display: none;">
+                            <div class="px-6 py-6">
+                                <div class="flex items-center justify-between mb-4">
+                                    <h4 class="text-lg font-semibold text-gray-900 flex items-center">
+                                        <i class="fas fa-history mr-2 text-blue-500"></i>
+                                        Historial de Precios
+                                    </h4>
+                                    <div class="flex space-x-3">
+                                        <button class="inline-flex items-center px-4 py-2 bg-blue-500 text-white text-sm font-medium rounded-lg hover:bg-blue-600 focus:ring-4 focus:ring-blue-200 transition-all duration-200" 
+                                                onclick="showPriceChart({{ product.id }}, '{{ product.title|escapejs }}')">
+                                            <i class="fas fa-chart-line mr-2"></i>Ver Gráfico
+                                        </button>
+                                        <a href="{{ product.url }}" 
+                                           target="_blank" 
+                                           class="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 focus:ring-4 focus:ring-gray-200 transition-all duration-200">
+                                            <i class="fas fa-external-link-alt mr-2"></i>Ver Producto
+                                        </a>
+                                    </div>
+                                </div>
+                                <div id="history-content-{{ product.id }}" class="bg-white rounded-xl border border-gray-200 p-4">
+                                    <div class="flex items-center justify-center py-8">
+                                        <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                                        <span class="ml-3 text-gray-600">Cargando historial...</span>
+                                    </div>
+                                </div>
                             </div>
-                        {% endif %}
+                        </div>
+                        {% endfor %}
                     </div>
-                </div>
+                    
+                    <!-- Paginación -->
+                    {% if page_obj.paginator.num_pages > 1 %}
+                    <div class="bg-gray-50 px-6 py-4 border-t border-gray-200">
+                        <div class="flex items-center justify-between">
+                            <div class="flex-1 flex justify-between sm:hidden">
+                                <!-- Paginación móvil -->
+                                {% if page_obj.has_previous %}
+                                <a href="?q={{ search_query }}&page={{ page_obj.previous_page_number }}&per_page={{ per_page }}" 
+                                   class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+                                    Anterior
+                                </a>
+                                {% endif %}
+                                {% if page_obj.has_next %}
+                                <a href="?q={{ search_query }}&page={{ page_obj.next_page_number }}&per_page={{ per_page }}" 
+                                   class="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+                                    Siguiente
+                                </a>
+                                {% endif %}
+                            </div>
+                            
+                            <div class="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+                                <div>
+                                    <p class="text-sm text-gray-700">
+                                        Mostrando 
+                                        <span class="font-medium">{{ page_obj.start_index }}</span>
+                                        a 
+                                        <span class="font-medium">{{ page_obj.end_index }}</span>
+                                        de 
+                                        <span class="font-medium">{{ total_results }}</span>
+                                        resultados
+                                    </p>
+                                </div>
+                                <div>
+                                    <nav class="relative z-0 inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
+                                        <!-- Botón Anterior -->
+                                        {% if page_obj.has_previous %}
+                                        <a href="?q={{ search_query }}&page={{ page_obj.previous_page_number }}&per_page={{ per_page }}" 
+                                           class="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
+                                            <i class="fas fa-chevron-left"></i>
+                                            <span class="sr-only">Anterior</span>
+                                        </a>
+                                        {% else %}
+                                        <span class="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-gray-100 text-sm font-medium text-gray-300">
+                                            <i class="fas fa-chevron-left"></i>
+                                        </span>
+                                        {% endif %}
+                                        
+                                        <!-- Números de página -->
+                                        {% for page_num in page_obj.paginator.page_range %}
+                                            {% if page_num == page_obj.number %}
+                                            <span class="relative inline-flex items-center px-4 py-2 border border-blue-500 bg-blue-500 text-sm font-medium text-white">
+                                                {{ page_num }}
+                                            </span>
+                                            {% elif page_num == 1 or page_num == page_obj.paginator.num_pages or page_num|add:"-2" <= page_obj.number <= page_num|add:"2" %}
+                                            <a href="?q={{ search_query }}&page={{ page_num }}&per_page={{ per_page }}" 
+                                               class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+                                                {{ page_num }}
+                                            </a>
+                                            {% elif page_num == 2 or page_num == page_obj.paginator.num_pages|add:"-1" %}
+                                            <span class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700">
+                                                ...
+                                            </span>
+                                            {% endif %}
+                                        {% endfor %}
+                                        
+                                        <!-- Botón Siguiente -->
+                                        {% if page_obj.has_next %}
+                                        <a href="?q={{ search_query }}&page={{ page_obj.next_page_number }}&per_page={{ per_page }}" 
+                                           class="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
+                                            <span class="sr-only">Siguiente</span>
+                                            <i class="fas fa-chevron-right"></i>
+                                        </a>
+                                        {% else %}
+                                        <span class="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-gray-100 text-sm font-medium text-gray-300">
+                                            <i class="fas fa-chevron-right"></i>
+                                        </span>
+                                        {% endif %}
+                                    </nav>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                {% else %}
+                    <div class="text-center py-16">
+                        <div class="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <i class="fas fa-search text-gray-400 text-3xl"></i>
+                        </div>
+                        <h3 class="text-xl font-semibold text-gray-900 mb-2">No se encontraron productos</h3>
+                        <p class="text-gray-600">
+                            No hay productos que coincidan con tu búsqueda "{{ search_query }}"
+                        </p>
+                    </div>
+                {% endif %}
             </div>
-        </div>
-    {% else %}
-        <div class="row">
-            <div class="col-12">
-                <div class="text-center py-5">
-                    <i class="fas fa-search text-muted" style="font-size: 4rem;"></i>
-                    <h4 class="mt-3 text-muted">Busca productos en tu base de datos</h4>
-                    <p class="text-muted">
-                        Usa el cuadro de búsqueda para encontrar productos por nombre, marca o características.
-                    </p>
+        {% else %}
+            <div class="text-center py-16">
+                <div class="w-32 h-32 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <i class="fas fa-search text-white text-4xl"></i>
                 </div>
+                <h2 class="text-3xl font-bold text-gray-900 mb-4">Busca productos en tu base de datos</h2>
+                <p class="text-xl text-gray-600 max-w-2xl mx-auto">
+                    Usa el cuadro de búsqueda para encontrar productos por nombre, marca o características.
+                </p>
             </div>
-        </div>
-    {% endif %}
+        {% endif %}
+    </div>
 </div>
 
 <!-- Modal para gráfico de precios -->
-<div class="modal fade" id="priceChartModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">
-                    <i class="fas fa-chart-line"></i> Historial de Precios
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+<div class="fixed inset-0 z-50 overflow-y-auto hidden" id="priceChartModal">
+    <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onclick="closePriceModal()"></div>
+        
+        <div class="inline-block align-bottom bg-white rounded-2xl px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full sm:p-6">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-2xl font-bold text-gray-900 flex items-center">
+                    <i class="fas fa-chart-line mr-3 text-blue-500"></i>
+                    Historial de Precios
+                </h3>
+                <button onclick="closePriceModal()" 
+                        class="bg-gray-100 hover:bg-gray-200 rounded-full p-2 transition-colors duration-200">
+                    <i class="fas fa-times text-gray-600"></i>
+                </button>
             </div>
-            <div class="modal-body">
-                <div style="position: relative; height: 400px;">
-                    <canvas id="modalPriceChart"></canvas>
-                </div>
+            
+            <div class="bg-gray-50 rounded-xl p-4" style="height: 400px;">
+                <canvas id="modalPriceChart"></canvas>
             </div>
         </div>
     </div>
@@ -216,12 +419,14 @@ function toggleHistoryRow(productId) {
     if (expandedRows.has(productId)) {
         // Colapsar
         historyRow.style.display = 'none';
-        expandIcon.className = 'fas fa-chevron-right expand-icon';
+        expandIcon.className = 'fas fa-chevron-right expand-icon text-gray-600';
+        expandIcon.style.transform = 'rotate(0deg)';
         expandedRows.delete(productId);
     } else {
         // Expandir
-        historyRow.style.display = 'table-row';
-        expandIcon.className = 'fas fa-chevron-down expand-icon';
+        historyRow.style.display = 'block';
+        expandIcon.className = 'fas fa-chevron-down expand-icon text-gray-600';
+        expandIcon.style.transform = 'rotate(0deg)';
         expandedRows.add(productId);
         
         // Cargar historial si no se ha cargado
@@ -240,43 +445,43 @@ function loadProductHistory(productId) {
         .then(data => {
             if (data.history && data.history.length > 0) {
                 let html = `
-                    <div class="table-responsive">
-                        <table class="table table-sm table-striped">
-                            <thead>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
                                 <tr>
-                                    <th>Fecha</th>
-                                    <th>Precio Actual</th>
-                                    <th>Precio Original</th>
-                                    <th>Descuento</th>
-                                    <th>Búsqueda</th>
-                                    <th>Estado</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fecha</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Precio Actual</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Precio Original</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Descuento</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Búsqueda</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Estado</th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody class="bg-white divide-y divide-gray-200">
                 `;
                 
                 data.history.forEach(record => {
                     html += `
-                        <tr>
-                            <td><small>${record.recorded_at_formatted}</small></td>
-                            <td><strong class="text-success">$${record.current_price.toFixed(2)}</strong></td>
-                            <td>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${record.recorded_at_formatted}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm font-semibold text-green-600">$${record.current_price.toFixed(2)}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                 ${record.original_price > 0 && record.original_price !== record.current_price 
-                                    ? `<span class="text-muted text-decoration-line-through">$${record.original_price.toFixed(2)}</span>`
-                                    : '<span class="text-muted">-</span>'
+                                    ? `<span class="line-through">$${record.original_price.toFixed(2)}</span>`
+                                    : '<span>-</span>'
                                 }
                             </td>
-                            <td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm">
                                 ${record.discount_percentage > 0 
-                                    ? `<span class="badge bg-danger">-${record.discount_percentage}%</span>`
-                                    : '<span class="text-muted">-</span>'
+                                    ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">-${record.discount_percentage}%</span>`
+                                    : '<span class="text-gray-400">-</span>'
                                 }
                             </td>
-                            <td><small class="text-muted">${record.search_classification}</small></td>
-                            <td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${record.search_classification}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm">
                                 ${record.is_available 
-                                    ? '<span class="badge bg-success">Disponible</span>'
-                                    : '<span class="badge bg-secondary">No disponible</span>'
+                                    ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">Disponible</span>'
+                                    : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">No disponible</span>'
                                 }
                             </td>
                         </tr>
@@ -287,28 +492,41 @@ function loadProductHistory(productId) {
                             </tbody>
                         </table>
                     </div>
-                    <div class="mt-2">
-                        <small class="text-muted">
+                    <div class="mt-4 p-4 bg-blue-50 rounded-lg">
+                        <div class="text-sm text-blue-800">
                             <strong>Estadísticas:</strong> 
                             ${data.stats.total_records} registros | 
                             Precio mínimo: $${data.stats.min_price.toFixed(2)} | 
                             Precio máximo: $${data.stats.max_price.toFixed(2)}
-                        </small>
+                        </div>
                     </div>
                 `;
                 
                 contentDiv.innerHTML = html;
             } else {
-                contentDiv.innerHTML = '<p class="text-muted">No hay historial disponible para este producto.</p>';
+                contentDiv.innerHTML = '<div class="text-center py-8 text-gray-500">No hay historial disponible para este producto.</div>';
             }
         })
         .catch(error => {
             console.error('Error al cargar historial:', error);
-            contentDiv.innerHTML = '<p class="text-danger">Error al cargar el historial.</p>';
+            contentDiv.innerHTML = '<div class="text-center py-8 text-red-500">Error al cargar el historial.</div>';
         });
 }
 
 function showPriceChart(productId, productTitle) {
+    // Mostrar el modal primero
+    const modal = document.getElementById('priceChartModal');
+    modal.classList.remove('hidden');
+    
+    // Mostrar loading en el canvas
+    const chartContainer = document.querySelector('#priceChartModal .bg-gray-50');
+    chartContainer.innerHTML = `
+        <div class="flex items-center justify-center h-full">
+            <div class="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-500"></div>
+            <span class="ml-3 text-gray-600">Cargando gráfico...</span>
+        </div>
+    `;
+    
     // Obtener datos del historial para el gráfico
     fetch(`/api/price-history-by-title/`, {
         method: 'POST',
@@ -324,6 +542,9 @@ function showPriceChart(productId, productTitle) {
     .then(response => response.json())
     .then(data => {
         if (data.datasets && data.datasets.dates && data.datasets.dates.length > 0) {
+            // Restaurar el canvas
+            chartContainer.innerHTML = '<canvas id="modalPriceChart"></canvas>';
+            
             // Preparar etiquetas de fechas
             const labels = data.datasets.dates.map(dateStr => {
                 const date = new Date(dateStr);
@@ -345,21 +566,21 @@ function showPriceChart(productId, productTitle) {
                         {
                             label: 'Precio con Descuento',
                             data: data.datasets.sale_price,
-                            borderColor: '#28a745',
-                            backgroundColor: 'rgba(40, 167, 69, 0.1)',
+                            borderColor: '#10b981',
+                            backgroundColor: 'rgba(16, 185, 129, 0.1)',
                             borderWidth: 3,
-                            pointBackgroundColor: '#28a745',
+                            pointBackgroundColor: '#10b981',
                             tension: 0.2,
                             fill: false
                         },
                         {
                             label: 'Precio Original',
                             data: data.datasets.original_price,
-                            borderColor: '#dc3545',
-                            backgroundColor: 'rgba(220, 53, 69, 0.1)',
+                            borderColor: '#ef4444',
+                            backgroundColor: 'rgba(239, 68, 68, 0.1)',
                             borderWidth: 3,
                             borderDash: [8, 4],
-                            pointBackgroundColor: '#dc3545',
+                            pointBackgroundColor: '#ef4444',
                             tension: 0.2,
                             fill: false
                         }
@@ -372,7 +593,14 @@ function showPriceChart(productId, productTitle) {
                         title: {
                             display: true,
                             text: productTitle.substring(0, 80) + (productTitle.length > 80 ? '...' : ''),
-                            font: { size: 14 }
+                            font: { size: 16, weight: 'bold' },
+                            color: '#1f2937'
+                        },
+                        legend: {
+                            labels: {
+                                font: { size: 12 },
+                                color: '#4b5563'
+                            }
                         }
                     },
                     scales: {
@@ -381,24 +609,54 @@ function showPriceChart(productId, productTitle) {
                             ticks: {
                                 callback: function(value) {
                                     return '$' + value.toFixed(2);
-                                }
+                                },
+                                color: '#6b7280'
+                            },
+                            grid: {
+                                color: '#e5e7eb'
+                            }
+                        },
+                        x: {
+                            ticks: {
+                                color: '#6b7280'
+                            },
+                            grid: {
+                                color: '#e5e7eb'
                             }
                         }
                     }
                 }
             });
-            
-            // Mostrar modal
-            const modal = new bootstrap.Modal(document.getElementById('priceChartModal'));
-            modal.show();
         } else {
-            alert('No hay suficientes datos para mostrar el gráfico.');
+            chartContainer.innerHTML = `
+                <div class="flex items-center justify-center h-full">
+                    <div class="text-center">
+                        <i class="fas fa-chart-line text-gray-400 text-4xl mb-4"></i>
+                        <p class="text-gray-600">No hay suficientes datos para mostrar el gráfico.</p>
+                    </div>
+                </div>
+            `;
         }
     })
     .catch(error => {
         console.error('Error al cargar datos del gráfico:', error);
-        alert('Error al cargar datos del gráfico.');
+        chartContainer.innerHTML = `
+            <div class="flex items-center justify-center h-full">
+                <div class="text-center">
+                    <i class="fas fa-exclamation-triangle text-red-400 text-4xl mb-4"></i>
+                    <p class="text-red-600">Error al cargar datos del gráfico.</p>
+                </div>
+            </div>
+        `;
     });
+}
+
+function closePriceModal() {
+    document.getElementById('priceChartModal').classList.add('hidden');
+    if (currentChart) {
+        currentChart.destroy();
+        currentChart = null;
+    }
 }
 
 // Función para obtener el token CSRF
