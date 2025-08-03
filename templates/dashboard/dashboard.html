@@ -154,6 +154,7 @@
                             <tr>
                                 <th>ID</th>
                                 <th>Bot</th>
+                                <th>Parámetros</th>
                                 <th>Estado</th>
                                 <th>Progreso</th>
                                 <th>Creado</th>
@@ -170,6 +171,29 @@
                                 </td>
                                 <td>
                                     <span class="badge bg-info">{{ task.bot_name }}</span>
+                                </td>
+                                <td>
+                                    {% if task.parameters %}
+                                        <small class="text-muted">
+                                            {% for key, value in task.parameters.items %}
+                                                {% if key == 'search_query' %}
+                                                    <div><strong>Búsqueda:</strong> {{ value|truncatechars:30 }}</div>
+                                                {% elif key == 'min_discount' %}
+                                                    <div><strong>Desc. mín:</strong> {{ value }}%</div>
+                                                {% elif key == 'max_pages' %}
+                                                    <div><strong>Páginas:</strong> {{ value }}</div>
+                                                {% elif key == 'deal_type' %}
+                                                    <div><strong>Tipo:</strong> 
+                                                        {% if value == 'deal_of_day' %}Ofertas del Día
+                                                        {% elif value == 'all_discounts' %}Todas las Ofertas
+                                                        {% else %}{{ value }}{% endif %}
+                                                    </div>
+                                                {% endif %}
+                                            {% endfor %}
+                                        </small>
+                                    {% else %}
+                                        <small class="text-muted">-</small>
+                                    {% endif %}
                                 </td>
                                 <td>
                                     <span class="badge 
