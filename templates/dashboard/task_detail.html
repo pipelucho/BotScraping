@@ -330,7 +330,7 @@ async function showPriceHistoryModal(title, source) {
     
     try {
         // Obtener historial de precios por título
-        const response = await fetch(`/api/products/price-history-by-title/`, {
+        const response = await fetch(`/products/api/price-history-by-title/`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

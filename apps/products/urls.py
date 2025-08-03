@@ -9,4 +9,12 @@ urlpatterns = [
     path('<int:pk>/history/', views.ProductPriceHistoryView.as_view(), 
          name='price_history'),
     path('search/', views.ProductSearchView.as_view(), name='search'),
+    
+    # APIs
+    path('api/<int:product_id>/history/', 
+         views.product_history_detail, 
+         name='api_product_history'),
+    path('api/price-history-by-title/', 
+         views.price_history_by_title, 
+         name='api_price_history_by_title'),
 ]

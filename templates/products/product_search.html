@@ -440,7 +440,7 @@ function toggleHistoryRow(productId) {
 function loadProductHistory(productId) {
     const contentDiv = document.getElementById(`history-content-${productId}`);
     
-    fetch(`/api/products/${productId}/history/`)
+    fetch(`/products/api/${productId}/history/`)
         .then(response => response.json())
         .then(data => {
             if (data.history && data.history.length > 0) {
@@ -528,7 +528,7 @@ function showPriceChart(productId, productTitle) {
     `;
     
     // Obtener datos del historial para el gráfico
-    fetch(`/api/price-history-by-title/`, {
+    fetch(`/products/api/price-history-by-title/`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
