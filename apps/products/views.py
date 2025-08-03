@@ -2,9 +2,10 @@ import logging
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, render
 from django.http import JsonResponse
 from django.views.generic import TemplateView
+from django.db.models import Q, Count, Max, Min, Avg
 from .models import Product, PriceHistory
 
 
@@ -208,5 +209,89 @@ def price_history_by_title(request):
 
     except json.JSONDecodeError:
         return JsonResponse({'error': 'JSON inválido'}, status=400)
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
+
+
+class ProductSearchView(TemplateView):
+    """Vista para buscar productos en la base de datos"""
+    template_name = 'products/product_search.html'
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        
+        search_query = self.request.GET.get('q', '').strip()
+        context['search_query'] = search_query
+        context['products'] = []
+        context['total_results'] = 0
+        
+        if search_query:
+            # Buscar productos que contengan el término de búsqueda
+            products = Product.objects.filter(
+                Q(title__icontains=search_query)
+            ).annotate(
+                history_count=Count('price_history'),
+                latest_price=Max('price_history__current_price'),
+                min_price=Min('price_history__current_price'),
+                max_price=Max('price_history__current_price'),
+                avg_price=Avg('price_history__current_price'),
+                latest_record=Max('price_history__recorded_at')
+            ).filter(
+                history_count__gt=0  # Solo productos con historial
+            ).order_by('-latest_record')
+            
+            context['products'] = products
+            context['total_results'] = products.count()
+        
+        return context
+
+
+@api_view(['GET'])
+def product_history_detail(request, product_id):
+    """API para obtener el historial detallado de un producto"""
+    try:
+        product = get_object_or_404(Product, id=product_id)
+        
+        # Obtener todo el historial ordenado por fecha descendente
+        history = PriceHistory.objects.filter(
+            product=product
+        ).order_by('-recorded_at')
+        
+        data = {
+            'product': {
+                'id': product.id,
+                'title': product.title,
+                'source': product.source,
+                'url': product.url,
+                'image_url': product.image_url,
+            },
+            'history': [
+                {
+                    'id': record.id,
+                    'current_price': float(record.current_price),
+                    'original_price': float(record.original_price or 0),
+                    'discount_percentage': record.discount_percentage,
+                    'recorded_at': record.recorded_at.isoformat(),
+                    'recorded_at_formatted': record.recorded_at.strftime(
+                        '%d/%m/%Y %H:%M'
+                    ),
+                    'is_available': record.is_available,
+                    'search_classification': record.search_classification,
+                    'savings': float(record.savings),
+                }
+                for record in history
+            ],
+            'stats': {
+                'total_records': history.count(),
+                'latest_price': float(history.first().current_price) if history.exists() else 0,
+                'min_price': min([float(h.current_price) for h in history]) if history.exists() else 0,
+                'max_price': max([float(h.current_price) for h in history]) if history.exists() else 0,
+            }
+        }
+        
+        return JsonResponse(data)
+        
+    except Product.DoesNotExist:
+        return JsonResponse({'error': 'Producto no encontrado'}, status=404)
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)

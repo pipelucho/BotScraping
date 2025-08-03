@@ -8,8 +8,5 @@ urlpatterns = [
     path('<int:pk>/', views.ProductDetailView.as_view(), name='detail'),
     path('<int:pk>/history/', views.ProductPriceHistoryView.as_view(), 
          name='price_history'),
-    path('api/history/<int:product_id>/', views.price_history_api, 
-         name='price_history_api'),
-    path('price-history-by-title/', views.price_history_by_title,
-         name='price_history_by_title'),
+    path('search/', views.ProductSearchView.as_view(), name='search'),
 ]
