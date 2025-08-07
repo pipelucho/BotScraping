@@ -48,6 +48,12 @@ BOT_PARAMETERS = {
             {"value": "all_discounts", "label": "Todas las Ofertas"}
         ],
         "description": "Selecciona el tipo de ofertas a buscar"
+    },
+    "page_delay": {
+        "type": "integer",
+        "required": False,
+        "default": 5,
+        "description": "Tiempo de espera entre páginas (segundos)"
     }
 }
 
@@ -70,11 +76,14 @@ def run_scraper(parameters: dict, progress_callback=None):
     max_pages = int(parameters.get('max_pages', 3))
     min_discount = int(parameters.get('min_discount', 20))
     deal_type = parameters.get('deal_type', 'deal_of_day')
+    page_delay = int(parameters.get('page_delay', 5))
     
     if not search_query:
         raise ValueError("search_query es requerido")
     
     logger.info(f"Iniciando scraping de Amazon para: {search_query}")
+    logger.info(f"Configuración: {max_pages} páginas, descuento mín: "
+                f"{min_discount}%, espera entre páginas: {page_delay}s")
     
     if progress_callback:
         progress_callback(10, "Configurando scraper...")
@@ -117,8 +126,13 @@ def run_scraper(parameters: dict, progress_callback=None):
                 logger.info(
                     f"Aplicando filtros de envío gratis y {deal_type}..."
                 )
-                initial_response = session.get(base_url)
+                initial_response = session.get(base_url, timeout=30)
                 initial_response.raise_for_status()
+                
+                # Esperar a que cargue la página inicial
+                logger.info("Esperando carga de página inicial...")
+                initial_wait = max(2, page_delay - 3)
+                time.sleep(random.uniform(initial_wait, page_delay))
                 
                 # Parsear HTML para encontrar los links de filtros
                 initial_soup = BeautifulSoup(
@@ -229,17 +243,36 @@ def run_scraper(parameters: dict, progress_callback=None):
             
             logger.info(f"Scraping página {page}: {url}")
             
-            # Hacer request
-            response = session.get(url)
+            # Hacer request con timeout más alto
+            response = session.get(url, timeout=30)
             response.raise_for_status()
+            
+            # Esperar un momento para que la página cargue completamente
+            logger.info(f"Página {page} descargada, esperando carga...")
+            base_wait = max(3, page_delay - 2)  # Mínimo 3 segundos
+            time.sleep(random.uniform(base_wait, page_delay))
             
             # Parsear HTML
             soup = BeautifulSoup(response.content, 'html.parser')
             
-            # Buscar productos
+            # Verificar que la página tenga contenido
             product_containers = soup.find_all(
                 'div', {'data-component-type': 's-search-result'}
             )
+            
+            if not product_containers:
+                logger.warning(f"No se encontraron productos en página {page}")
+                logger.info("Esperando más tiempo para carga completa...")
+                extra_wait = page_delay + 2
+                time.sleep(random.uniform(extra_wait, extra_wait + 3))
+                
+                # Reintentar parsear si no hay productos
+                product_containers = soup.find_all(
+                    'div', {'data-component-type': 's-search-result'}
+                )
+            
+            logger.info(f"Encontrados {len(product_containers)} productos "
+                        f"en página {page}")
             
             for container in product_containers:
                 # Solo imprimir para el primer producto encontrado
@@ -267,11 +300,18 @@ def run_scraper(parameters: dict, progress_callback=None):
                     logger.warning(f"Error procesando producto: {e}")
                     continue
             
-            # Delay entre requests
-            time.sleep(random.uniform(1, 3))
+            # Delay más largo entre páginas para evitar ser bloqueado
+            if page < max_pages:  # No esperar después de la última página
+                wait_time = random.uniform(page_delay, page_delay + 3)
+                logger.info(f"Esperando {wait_time:.1f}s antes de la "
+                            f"siguiente página...")
+                time.sleep(wait_time)
             
         except Exception as e:
             logger.error(f"Error en página {page}: {e}")
+            # Espera adicional si hay error para recuperarse
+            error_wait = page_delay + 1
+            time.sleep(random.uniform(error_wait, error_wait + 3))
             continue
     
     if progress_callback:
