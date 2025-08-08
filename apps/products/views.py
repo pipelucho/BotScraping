@@ -347,7 +347,7 @@ class DropshippingView(TemplateView):
         products_queryset = Product.objects.filter(
             scraped_at__date=today,
             is_available=True
-        ).order_by('-scraped_at')
+        ).order_by('-discount_percentage', '-scraped_at')
         
         # Crear lista con precios calculados para mostrar al cliente
         products = []
